@@ -12,16 +12,14 @@ for the extracted controls; the legacy private package only forwards them.
 - `MyTopProgressiveBlur`, including its shader precache entry point
 
 No App business logic, photos, private examples, or private Git history is
-included. The blur shader belongs to the public `progressive_blur` dependency;
-this package owns no image or shader assets. The old `MyButton`, `MyIconButton`,
+included. The package bundles its progressive blur shader. See THIRD_PARTY_NOTICES.md
+for its upstream source and license. The old `MyButton`, `MyIconButton`,
 and `MyMenuButton` implementations are deliberately not included.
 
 ## Toolchain and validation
 
-Currently developed with Flutter **3.47.5** / Dart **3.13.4**. The manifest retains
-the source baseline constraints (Dart `^3.10.4`, Flutter `>=3.32.0`); those lower
-bounds are **unverified**, not newly certified compatibility. Extraction does
-not raise consumer SDK requirements. Mobile/web support is not promised. Desktop release evidence must distinguish
+Currently developed with Flutter **3.47.5** / Dart **3.13.4**. The shader filter API requires Flutter 3.35 or later (Dart 3.9 or later).
+Mobile/web support is not promised. Desktop release evidence must distinguish
 macOS arm64, macOS Intel, and Windows; widget tests alone do not validate GPU
 shader rendering.
 
