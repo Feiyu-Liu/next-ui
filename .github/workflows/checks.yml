@@ -20,3 +20,5 @@ jobs:
       - run: dart format --output=none --set-exit-if-changed .
       - run: flutter analyze --fatal-infos --no-pub
       - run: flutter test --no-pub
+      - run: flutter test --no-pub test/my_top_progressive_blur_test.dart
+        working-directory: example

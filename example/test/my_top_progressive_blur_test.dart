@@ -1,12 +1,15 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:next_ui/next_ui.dart';
-import 'package:progressive_blur/progressive_blur.dart';
+// Inspect the gradient passed by the public widget without exporting renderer internals.
+// ignore: implementation_imports
+import 'package:next_ui/src/blur/progressive_blur.dart';
 
 void main() {
   testWidgets('uses the shared top fade and keeps its edge guard fixed', (
     tester,
   ) async {
+    await tester.runAsync(MyTopProgressiveBlur.precache);
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(600, 400);
     addTearDown(tester.view.reset);

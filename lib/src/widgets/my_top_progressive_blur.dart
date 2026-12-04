@@ -1,5 +1,5 @@
 import 'package:flutter/cupertino.dart';
-import 'package:progressive_blur/progressive_blur.dart';
+import 'package:next_ui/src/blur/progressive_blur.dart';
 
 /// Applies the shared soft progressive blur that fades away from the top edge.
 ///

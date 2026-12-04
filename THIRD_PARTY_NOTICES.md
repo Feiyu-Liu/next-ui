@@ -17,9 +17,6 @@ The MIT text was verified against the ChunUI source checkout at
 
 - Flutter SDK: BSD-3-Clause and its own third-party notices.
 - `smooth_corner` 1.1.1: BSD-3-Clause, Copyright (c) 2021 Hosea Tao.
-- `progressive_blur` 0.0.2: MIT, Copyright 2025 Erzhan Kabdykairov.
-  Its shader is loaded by `MyTopProgressiveBlur.precache()` and is distributed
-  by that dependency, not copied into this repository.
 - `lucide_icons_flutter` is a test-only dependency. Its icon licenses remain in
   that package and are not replaced by MIT.
 
@@ -27,3 +24,10 @@ Full runtime dependency license copies accompany this file in `third_party/`.
 Resolved transitive dependencies and their license texts remain supplied by
 Pub/Flutter; binary distributors must retain their generated license bundle
 as well as this package's LICENSE, NOTICE, and ChunUI license.
+
+## Vendored progressive blur
+
+Copyright 2025 Erzhan Kabdykairov. The Dart implementation and fragment
+shader adapt kekland/progressive_blur commit cd04cda88e5b0658b39283ee457c8a67f7876fa3.
+The MIT notice is retained in both source files and in
+`third_party/PROGRESSIVE_BLUR_LICENSE`.
