@@ -1,6 +1,6 @@
 name: next_ui
 description: Reusable desktop controls extracted from SkillDeck's UI dependencies.
-version: 0.2.1
+version: 0.3.0
 publish_to: none
 
 environment:

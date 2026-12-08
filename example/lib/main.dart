@@ -1,4 +1,6 @@
 // First-party example code, licensed under MIT. See ../../LICENSE and NOTICE.
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:next_ui/next_ui.dart';
 
@@ -325,7 +327,7 @@ class _StudioState extends State<_Studio> {
               _Section(
                 title: '05 / Switches',
                 description:
-                    'Press to stretch the thumb, then watch it squash and rebound at the far end. Drag it, or Tab to it and press Space.',
+                    'Press to stretch the thumb, then watch it squash and rebound at the far end. Drag it, or Tab to it and press Space. The third switch waits on a slow change.',
                 child: Column(
                   children: [
                     for (final (index, label) in const [
@@ -352,6 +354,10 @@ class _StudioState extends State<_Studio> {
                           ],
                         ),
                       ),
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 12),
+                      child: _SlowSwitchRow(),
+                    ),
                     const Row(
                       children: [
                         Expanded(
@@ -480,5 +486,52 @@ class _ColorStrips extends StatelessWidget {
         ),
       ),
     ),
+  );
+}
+
+/// A switch whose change takes a moment, shown with [NeoSwitch.loading].
+class _SlowSwitchRow extends StatefulWidget {
+  const _SlowSwitchRow();
+
+  @override
+  State<_SlowSwitchRow> createState() => _SlowSwitchRowState();
+}
+
+class _SlowSwitchRowState extends State<_SlowSwitchRow> {
+  static const _label = 'Activate for every Agent';
+
+  bool _value = false;
+  bool _loading = false;
+  Timer? _work;
+
+  @override
+  void dispose() {
+    _work?.cancel();
+    super.dispose();
+  }
+
+  void _change(bool value) {
+    setState(() => _loading = true);
+    _work = Timer(const Duration(milliseconds: 1200), () {
+      if (!mounted) return;
+      setState(() {
+        _value = value;
+        _loading = false;
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      const Expanded(child: Text(_label, style: TextStyle(fontSize: 14))),
+      NeoSwitch(
+        key: const Key('switch-slow'),
+        value: _value,
+        loading: _loading,
+        semanticsLabel: _label,
+        onChanged: _change,
+      ),
+    ],
   );
 }

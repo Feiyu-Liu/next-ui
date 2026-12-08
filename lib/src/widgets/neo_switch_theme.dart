@@ -164,4 +164,17 @@ abstract final class NeoSwitchMetrics {
   /// Fling speed, in logical pixels per second, past which a drag decides
   /// the side on its own regardless of where the thumb was let go.
   static const flingVelocity = 240.0;
+
+  /// How long a [NeoSwitch.loading] switch waits before showing its spinner,
+  /// so that a quick change never flashes one.
+  static const spinnerDelay = Duration(milliseconds: 150);
+
+  /// How long the spinner takes to fade in or out.
+  static const spinnerFade = Duration(milliseconds: 120);
+
+  /// One turn of the spinner.
+  static const spinnerPeriod = Duration(milliseconds: 800);
+
+  /// Spinner diameter as a fraction of the thumb.
+  static const spinnerSizeRatio = 0.6;
 }
