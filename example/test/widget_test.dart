@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:next_ui/next_ui.dart';
 import 'package:next_ui_example/main.dart';
 
 void main() {
@@ -74,5 +75,26 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('studio switches toggle when tapped', (tester) async {
+    await tester.pumpWidget(const ShowcaseApp(enableBlur: false));
+    final first = find.byKey(const Key('switch-1'));
+    await tester.scrollUntilVisible(
+      first,
+      250,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const Key('studio-scroll')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.ensureVisible(first);
+    await tester.pumpAndSettle();
+    expect(tester.widget<NeoSwitch>(first).value, isFalse);
+    await tester.tap(first);
+    await tester.pumpAndSettle();
+    expect(tester.widget<NeoSwitch>(first).value, isTrue);
   });
 }

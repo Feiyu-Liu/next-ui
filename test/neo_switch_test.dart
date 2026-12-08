@@ -1,0 +1,284 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:next_ui/next_ui.dart';
+
+const _spec = NeoSwitchSpec.fallback;
+final _thumb = find.byKey(const ValueKey<String>('neo-switch-thumb'));
+final _track = find.byKey(const ValueKey<String>('neo-switch-track'));
+
+Widget _app(Widget child, {bool disableAnimations = false}) => CupertinoApp(
+  home: MediaQuery(
+    data: MediaQueryData(disableAnimations: disableAnimations),
+    child: NeoButtonTheme(
+      data: const NeoButtonThemeData(enableHapticFeedback: false),
+      child: Center(child: child),
+    ),
+  ),
+);
+
+/// A parent that accepts every request, like a real settings row.
+class _Host extends StatefulWidget {
+  const _Host({this.initial = false, this.onChanged});
+  final bool initial;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  State<_Host> createState() => _HostState();
+}
+
+class _HostState extends State<_Host> {
+  late bool _value = widget.initial;
+
+  @override
+  Widget build(BuildContext context) => NeoSwitch(
+    value: _value,
+    semanticsLabel: 'Sync',
+    onChanged: (value) {
+      widget.onChanged?.call(value);
+      setState(() => _value = value);
+    },
+  );
+}
+
+/// The thumb's layout box inside the track, before the press scale.
+Rect _thumbRect(WidgetTester tester) {
+  final box = tester.widget<Positioned>(
+    find.ancestor(of: _thumb, matching: find.byType(Positioned)).first,
+  );
+  return Rect.fromLTWH(box.left!, box.top!, box.width!, box.height!);
+}
+
+/// Pumps one frame every 8 ms for [total] and records the thumb each frame.
+Future<List<Rect>> _sample(WidgetTester tester, Duration total) async {
+  final frames = <Rect>[];
+  for (var t = Duration.zero; t < total; t += const Duration(milliseconds: 8)) {
+    await tester.pump(const Duration(milliseconds: 8));
+    frames.add(_thumbRect(tester));
+  }
+  return frames;
+}
+
+/// Drags the thumb by [dx] with a mouse, one pixel every 40 ms, slow enough
+/// that the release is never a fling.
+Future<void> _slowDrag(WidgetTester tester, double dx) async {
+  final gesture = await tester.startGesture(
+    tester.getCenter(_thumb),
+    kind: PointerDeviceKind.mouse,
+  );
+  for (var i = 0; i < dx; i++) {
+    await gesture.moveBy(const Offset(1, 0));
+    await tester.pump(const Duration(milliseconds: 40));
+  }
+  await tester.pump(const Duration(milliseconds: 200));
+  await gesture.up();
+}
+
+void main() {
+  testWidgets('a tap requests the opposite value', (tester) async {
+    final requests = <bool>[];
+    await tester.pumpWidget(
+      _app(NeoSwitch(value: false, onChanged: requests.add)),
+    );
+    await tester.tap(_track);
+    expect(requests, <bool>[true]);
+  });
+
+  testWidgets('the thumb rests at either end', (tester) async {
+    await tester.pumpWidget(_app(const _Host()));
+    expect(_thumbRect(tester).left, _spec.thumbInset);
+    expect(_thumbRect(tester).width, _spec.thumbSize);
+
+    await tester.tap(_track);
+    await tester.pumpAndSettle();
+    final rect = _thumbRect(tester);
+    expect(rect.left, closeTo(_spec.thumbInset + _spec.travel, 0.01));
+    expect(rect.width, closeTo(_spec.thumbSize, 0.01));
+  });
+
+  testWidgets('the thumb squashes against the far wall and rebounds', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app(const _Host()));
+    await tester.tap(_track);
+    final frames = await _sample(tester, const Duration(milliseconds: 700));
+
+    final wall = _spec.trackWidth - _spec.thumbInset;
+    final narrowest = frames
+        .map((r) => r.width)
+        .reduce((a, b) => a < b ? a : b);
+    // The overshoot shows up as a squash of more than a pixel.
+    expect(narrowest, lessThan(_spec.thumbSize - 1));
+    expect(narrowest, greaterThanOrEqualTo(_spec.thumbSize - _spec.maxSquash));
+    // The thumb never leaves the track.
+    for (final rect in frames) {
+      expect(rect.right, lessThanOrEqualTo(wall + 0.01));
+      expect(rect.left, greaterThanOrEqualTo(_spec.thumbInset - 0.01));
+    }
+    // And it rebounds: after the squash it comes off the wall for a moment.
+    final squashAt = frames.indexWhere((r) => r.width == narrowest);
+    expect(
+      frames.skip(squashAt).any((r) => r.right < wall - 0.05),
+      isTrue,
+      reason: 'the thumb should swing back after the squash',
+    );
+    await tester.pumpAndSettle();
+    expect(_thumbRect(tester).width, closeTo(_spec.thumbSize, 0.01));
+  });
+
+  testWidgets('the track color follows the thumb', (tester) async {
+    await tester.pumpWidget(_app(const _Host()));
+    final onTrack = find.byKey(const ValueKey<String>('neo-switch-on-track'));
+    expect(onTrack, findsNothing);
+
+    await tester.tap(_track);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    final mid = tester.widget<Opacity>(onTrack).opacity;
+    expect(mid, greaterThan(0));
+    expect(mid, lessThan(1));
+
+    await tester.pumpAndSettle();
+    expect(tester.widget<Opacity>(onTrack).opacity, 1);
+  });
+
+  testWidgets('reduced motion slides linearly with no squash', (tester) async {
+    await tester.pumpWidget(_app(const _Host(), disableAnimations: true));
+    await tester.tap(_track);
+    final frames = await _sample(tester, const Duration(milliseconds: 160));
+    for (final rect in frames) {
+      expect(rect.width, closeTo(_spec.thumbSize, 0.01));
+    }
+    expect(frames.last.left, closeTo(_spec.thumbInset + _spec.travel, 0.01));
+  });
+
+  testWidgets('pressing stretches the thumb toward its destination', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app(const _Host()));
+    final gesture = await tester.startGesture(tester.getCenter(_track));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    var rect = _thumbRect(tester);
+    expect(rect.left, closeTo(_spec.thumbInset, 0.01));
+    expect(rect.width, closeTo(_spec.thumbSize + _spec.pressStretch, 0.01));
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    // Now on: a press reaches back toward off.
+    final again = await tester.startGesture(tester.getCenter(_track));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    rect = _thumbRect(tester);
+    expect(rect.right, closeTo(_spec.trackWidth - _spec.thumbInset, 0.01));
+    expect(rect.width, closeTo(_spec.thumbSize + _spec.pressStretch, 0.01));
+    await again.cancel();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a parent that keeps its value leaves the switch in place', (
+    tester,
+  ) async {
+    final requests = <bool>[];
+    await tester.pumpWidget(
+      _app(NeoSwitch(value: false, onChanged: requests.add)),
+    );
+    await tester.tap(_track);
+    await tester.pumpAndSettle();
+    expect(requests, <bool>[true]);
+    expect(_thumbRect(tester).left, closeTo(_spec.thumbInset, 0.01));
+  });
+
+  testWidgets('dragging past halfway turns the switch on', (tester) async {
+    final requests = <bool>[];
+    await tester.pumpWidget(_app(_Host(onChanged: requests.add)));
+    await _slowDrag(tester, 14);
+    await tester.pumpAndSettle();
+    expect(requests, <bool>[true]);
+    expect(
+      _thumbRect(tester).left,
+      closeTo(_spec.thumbInset + _spec.travel, 0.01),
+    );
+  });
+
+  testWidgets('a short slow drag returns the thumb home', (tester) async {
+    final requests = <bool>[];
+    await tester.pumpWidget(_app(_Host(onChanged: requests.add)));
+    await _slowDrag(tester, 5);
+    await tester.pumpAndSettle();
+    expect(requests, isEmpty);
+    expect(_thumbRect(tester).left, closeTo(_spec.thumbInset, 0.01));
+  });
+
+  testWidgets('a disabled switch dims and ignores input', (tester) async {
+    await tester.pumpWidget(
+      _app(const NeoSwitch(value: true, onChanged: null)),
+    );
+    await tester.tap(_track, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    final opacity = tester.widget<AnimatedOpacity>(
+      find.ancestor(of: _track, matching: find.byType(AnimatedOpacity)),
+    );
+    expect(opacity.opacity, NeoButtonThemeData.fallback.disabledOpacity);
+    expect(
+      _thumbRect(tester).left,
+      closeTo(_spec.thumbInset + _spec.travel, 0.01),
+    );
+  });
+
+  testWidgets('semantics report the toggled state and label', (tester) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(_app(const _Host(initial: true)));
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Sync')),
+      isSemantics(
+        label: 'Sync',
+        hasToggledState: true,
+        isToggled: true,
+        hasEnabledState: true,
+        isEnabled: true,
+        hasTapAction: true,
+      ),
+    );
+    handle.dispose();
+  });
+
+  testWidgets('the keyboard toggles the switch and shows a focus ring', (
+    tester,
+  ) async {
+    final previous = FocusManager.instance.highlightStrategy;
+    FocusManager.instance.highlightStrategy =
+        FocusHighlightStrategy.alwaysTraditional;
+    addTearDown(() => FocusManager.instance.highlightStrategy = previous);
+
+    final requests = <bool>[];
+    final focusNode = FocusNode();
+    addTearDown(focusNode.dispose);
+    await tester.pumpWidget(
+      _app(
+        NeoSwitch(value: false, onChanged: requests.add, focusNode: focusNode),
+      ),
+    );
+    focusNode.requestFocus();
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('neo-switch-focus-ring')),
+      findsOneWidget,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    expect(requests, <bool>[true]);
+  });
+
+  test('the switch spec joins the theme data', () {
+    const custom = NeoSwitchSpec(trackWidth: 44, trackHeight: 24);
+    final theme = NeoButtonThemeData.fallback.copyWith(switchSpec: custom);
+    expect(theme.switchSpec, custom);
+    expect(theme, isNot(NeoButtonThemeData.fallback));
+    expect(theme, NeoButtonThemeData.fallback.copyWith(switchSpec: custom));
+    expect(custom.thumbSize, 20);
+    expect(custom.travel, 20);
+    expect(custom.copyWith(maxSquash: 2).maxSquash, 2);
+    expect(custom.copyWith(), custom);
+  });
+}

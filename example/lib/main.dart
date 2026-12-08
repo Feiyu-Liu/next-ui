@@ -65,6 +65,7 @@ class _StudioState extends State<_Studio> {
   final _status = ValueNotifier('Ready to explore');
   final _tab = ValueNotifier(0);
   final _menu = MorphingMenuButtonController();
+  final _switches = [true, false];
 
   @override
   void dispose() {
@@ -322,7 +323,55 @@ class _StudioState extends State<_Studio> {
                 ),
               ),
               _Section(
-                title: '05 / Progressive blur',
+                title: '05 / Switches',
+                description:
+                    'Press to stretch the thumb, then watch it squash and rebound at the far end. Drag it, or Tab to it and press Space.',
+                child: Column(
+                  children: [
+                    for (final (index, label) in const [
+                      'Sync new Skills',
+                      'Show previews',
+                    ].indexed)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                label,
+                                style: const TextStyle(fontSize: 14),
+                              ),
+                            ),
+                            NeoSwitch(
+                              key: Key('switch-$index'),
+                              value: _switches[index],
+                              semanticsLabel: label,
+                              onChanged: (value) =>
+                                  setState(() => _switches[index] = value),
+                            ),
+                          ],
+                        ),
+                      ),
+                    const Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Managed by your organization',
+                            style: TextStyle(fontSize: 14),
+                          ),
+                        ),
+                        NeoSwitch(
+                          value: true,
+                          semanticsLabel: 'Managed by your organization',
+                          onChanged: null,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              _Section(
+                title: '06 / Progressive blur',
                 description:
                     'Scroll inside the preview. Color and detail soften toward the top edge.',
                 child: _BlurPreview(enabled: widget.enableBlur),

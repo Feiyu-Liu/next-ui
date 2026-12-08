@@ -5,7 +5,8 @@ for the extracted controls; the legacy private package only forwards them.
 
 ## Scope
 
-- `NeoButton`, `NeoIconButton`, `NeoPressable`, `NeoSurface`, and their themes
+- `NeoButton`, `NeoIconButton`, `NeoPressable`, `NeoSurface`, `NeoSwitch`, and
+  their themes
 - `MorphingMenuButton`, controller, styles, and theme
 - `CapsuleTag`, `MiniFolderIcon`, and `NeumorphicNavBar`
 - `MyButtonGroup` and the theme shared with button tooltips

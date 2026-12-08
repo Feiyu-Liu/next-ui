@@ -4,6 +4,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
 
+import 'neo_switch_theme.dart';
+
 /// A light/dark color pair that is resolved from a [Brightness].
 ///
 /// The neo button family paints part of its surface inside a [CustomPainter],
@@ -618,6 +620,7 @@ class NeoButtonThemeData {
     this.medium = NeoButtonSizeSpec.medium,
     this.large = NeoButtonSizeSpec.large,
     this.iconButton = NeoIconButtonSpec.fallback,
+    this.switchSpec = NeoSwitchSpec.fallback,
     this.radiusRatio = NeoButtonMetrics.radiusRatio,
     this.smoothness = NeoButtonMetrics.smoothness,
     this.contentSpacing = NeoButtonMetrics.contentSpacing,
@@ -650,6 +653,9 @@ class NeoButtonThemeData {
 
   /// Geometry for [NeoIconButton].
   final NeoIconButtonSpec iconButton;
+
+  /// Geometry, colors, and motion for `NeoSwitch`.
+  final NeoSwitchSpec switchSpec;
 
   /// Corner radius as a fraction of the control height.
   final double radiusRatio;
@@ -707,6 +713,7 @@ class NeoButtonThemeData {
     NeoButtonSizeSpec? medium,
     NeoButtonSizeSpec? large,
     NeoIconButtonSpec? iconButton,
+    NeoSwitchSpec? switchSpec,
     double? radiusRatio,
     double? smoothness,
     double? contentSpacing,
@@ -726,6 +733,7 @@ class NeoButtonThemeData {
     medium: medium ?? this.medium,
     large: large ?? this.large,
     iconButton: iconButton ?? this.iconButton,
+    switchSpec: switchSpec ?? this.switchSpec,
     radiusRatio: radiusRatio ?? this.radiusRatio,
     smoothness: smoothness ?? this.smoothness,
     contentSpacing: contentSpacing ?? this.contentSpacing,
@@ -750,6 +758,7 @@ class NeoButtonThemeData {
       other.medium == medium &&
       other.large == large &&
       other.iconButton == iconButton &&
+      other.switchSpec == switchSpec &&
       other.radiusRatio == radiusRatio &&
       other.smoothness == smoothness &&
       other.contentSpacing == contentSpacing &&
@@ -771,6 +780,7 @@ class NeoButtonThemeData {
     medium,
     large,
     iconButton,
+    switchSpec,
     radiusRatio,
     smoothness,
     contentSpacing,
