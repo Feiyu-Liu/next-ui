@@ -21,7 +21,10 @@ class NeoSwitchSpec {
     this.maxSquash = 4,
     this.travelSpring = NeoSwitchMetrics.travelSpring,
     this.reducedMotionDuration = const Duration(milliseconds: 120),
-    this.offTrack = NeoButtonColors.muted,
+    this.offTrack = const NeoColor(
+      light: Color(0xFFE8E8ED),
+      dark: Color(0xFF3F3F46),
+    ),
     this.offHoverOverlay = const NeoColor(
       light: Color(0x0F000000),
       dark: Color(0x14FFFFFF),
@@ -65,7 +68,8 @@ class NeoSwitchSpec {
   /// reduced motion. Linear, with no overshoot, squash, or stretch.
   final Duration reducedMotionDuration;
 
-  /// Fill of the track while off.
+  /// Fill of the track while off. The dark default is a step lighter than
+  /// [NeoButtonColors.card] so the thumb stays visible against it.
   final NeoColor offTrack;
 
   /// Wash composited over the off track while hovered. The on track takes the

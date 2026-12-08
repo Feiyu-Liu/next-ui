@@ -270,6 +270,17 @@ void main() {
     expect(requests, <bool>[true]);
   });
 
+  test('the default dark off track stands apart from the thumb', () {
+    expect(
+      _spec.offTrack.resolve(Brightness.dark),
+      isNot(NeoButtonColors.card.resolve(Brightness.dark)),
+    );
+    expect(
+      _spec.offTrack.resolve(Brightness.light),
+      isNot(NeoButtonColors.card.resolve(Brightness.light)),
+    );
+  });
+
   test('the switch spec joins the theme data', () {
     const custom = NeoSwitchSpec(trackWidth: 44, trackHeight: 24);
     final theme = NeoButtonThemeData.fallback.copyWith(switchSpec: custom);
