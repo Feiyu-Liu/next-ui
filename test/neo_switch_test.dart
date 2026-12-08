@@ -445,6 +445,20 @@ void main() {
       expect(_thumbRect(tester).left, closeTo(_spec.thumbInset, 0.01));
     });
 
+    testWidgets('a loading switch does not dim when its host disables it', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(const NeoSwitch(value: true, loading: true, onChanged: null)),
+      );
+      await _run(tester);
+      final opacity = tester.widget<AnimatedOpacity>(
+        find.ancestor(of: _track, matching: find.byType(AnimatedOpacity)),
+      );
+      expect(opacity.opacity, 1);
+      expect(_spinnerOpacity(tester), 1);
+    });
+
     testWidgets('reduced motion shows a still spinner', (tester) async {
       await tester.pumpWidget(
         _app(_SlowHost(key: host), disableAnimations: true),

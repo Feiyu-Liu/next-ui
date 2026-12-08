@@ -88,7 +88,7 @@ class NeoSwitch extends StatefulWidget {
 
   /// Whether a change is in progress. While true the thumb holds the value
   /// the switch last requested, shows a spinner, and ignores input, without
-  /// dimming as a disabled switch does.
+  /// dimming as a disabled switch does, even when [onChanged] is also null.
   final bool loading;
 
   @override
@@ -440,7 +440,9 @@ class _NeoSwitchState extends State<NeoSwitch> with TickerProviderStateMixin {
       scale: _scale.drive(Tween<double>(begin: 1, end: theme.pressedScale)),
       child: AnimatedOpacity(
         duration: const Duration(milliseconds: 120),
-        opacity: _enabled ? 1 : theme.disabledOpacity,
+        // A loading switch keeps full strength even when its host also
+        // disables input for the duration, so loading never reads as off.
+        opacity: _enabled || widget.loading ? 1 : theme.disabledOpacity,
         child: surface,
       ),
     );
