@@ -1,3 +1,8 @@
+## 0.2.1
+
+- Lighten `NeoSwitch`'s default dark off track so the card thumb no longer
+  matches it.
+
 ## 0.2.0
 
 - Add `NeoSwitch`, an on/off switch in the neo button family's material: the
