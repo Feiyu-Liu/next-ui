@@ -1,3 +1,14 @@
+## 0.2.0
+
+- Add `NeoSwitch`, an on/off switch in the neo button family's material: the
+  primary surface when on, a recessed muted track when off, and a secondary
+  card thumb, all with the theme's smooth corners. The thumb stretches toward
+  its destination while pressed, travels on an under-damped spring that
+  squashes against the far wall and rebounds, can be dragged or flung, and
+  falls back to a short linear slide under reduced motion.
+- Add `NeoSwitchSpec` and `NeoButtonThemeData.switchSpec` for its geometry,
+  colors, and motion.
+
 ## 0.1.0
 
 - Extract SkillDeck's used desktop controls and their dependency closure from

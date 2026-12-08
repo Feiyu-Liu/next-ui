@@ -11,3 +11,5 @@ export 'src/widgets/my_button_theme.dart';
 export 'src/widgets/my_top_progressive_blur.dart';
 export 'src/widgets/neo_button.dart';
 export 'src/widgets/neo_button_theme.dart';
+export 'src/widgets/neo_switch.dart';
+export 'src/widgets/neo_switch_theme.dart';
