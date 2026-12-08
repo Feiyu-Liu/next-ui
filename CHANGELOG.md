@@ -1,3 +1,13 @@
+## 0.3.0
+
+- Add `NeoSwitch.loading` for changes that take time. The switch stays
+  mounted: the thumb travels to the requested side on its usual spring, a
+  spinner fades into the thumb after a short delay, and input is ignored.
+  When loading ends the thumb stays if the value arrived and springs back if
+  it did not. A loading switch never dims, even when its host also passes a
+  null `onChanged` for the duration. Loading started without a request leaves the thumb in place.
+  Under reduced motion the spinner is three still dots.
+
 ## 0.2.1
 
 - Lighten `NeoSwitch`'s default dark off track so the card thumb no longer

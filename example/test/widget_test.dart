@@ -97,4 +97,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<NeoSwitch>(first).value, isTrue);
   });
+
+  testWidgets('the slow switch loads, then lands', (tester) async {
+    await tester.pumpWidget(const ShowcaseApp(enableBlur: false));
+    final slow = find.byKey(const Key('switch-slow'));
+    await tester.scrollUntilVisible(
+      slow,
+      250,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const Key('studio-scroll')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.ensureVisible(slow);
+    await tester.pumpAndSettle();
+    await tester.tap(slow);
+    await tester.pump();
+    expect(tester.widget<NeoSwitch>(slow).loading, isTrue);
+    await tester.pump(const Duration(milliseconds: 1300));
+    await tester.pumpAndSettle();
+    final settled = tester.widget<NeoSwitch>(slow);
+    expect(settled.loading, isFalse);
+    expect(settled.value, isTrue);
+  });
 }

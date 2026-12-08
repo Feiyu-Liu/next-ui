@@ -36,6 +36,13 @@ import 'neo_switch_theme.dart';
 /// Like [CupertinoSwitch], the switch is controlled: it animates when [value]
 /// changes, and [onChanged] only reports the request.
 ///
+/// When the change takes time, keep the switch mounted and set [loading]
+/// while it runs instead of swapping in a progress indicator. The thumb
+/// travels to the requested side at once, a spinner fades into it, and input
+/// is ignored. When [loading] clears, the thumb stays if [value] now matches
+/// the request and springs back if it does not. A switch that is [loading]
+/// without having asked for anything keeps its thumb where it is.
+///
 /// ```dart
 /// NeoSwitch(
 ///   value: enabled,
@@ -53,6 +60,7 @@ class NeoSwitch extends StatefulWidget {
     this.enableHapticFeedback,
     this.focusNode,
     this.autofocus = false,
+    this.loading = false,
     super.key,
   });
 
@@ -78,6 +86,11 @@ class NeoSwitch extends StatefulWidget {
   /// Whether the switch takes focus when first built.
   final bool autofocus;
 
+  /// Whether a change is in progress. While true the thumb holds the value
+  /// the switch last requested, shows a spinner, and ignores input, without
+  /// dimming as a disabled switch does, even when [onChanged] is also null.
+  final bool loading;
+
   @override
   State<NeoSwitch> createState() => _NeoSwitchState();
 }
@@ -101,22 +114,66 @@ class _NeoSwitchState extends State<NeoSwitch> with TickerProviderStateMixin {
 
   late final AnimationController _hover = AnimationController(vsync: this);
 
+  /// Spinner visibility, delayed so that a quick change never flashes it.
+  late final AnimationController _spinnerFade = AnimationController(
+    vsync: this,
+    duration: NeoSwitchMetrics.spinnerDelay + NeoSwitchMetrics.spinnerFade,
+  );
+
+  /// Spinner rotation, one turn per [NeoSwitchMetrics.spinnerPeriod].
+  late final AnimationController _spin = AnimationController(
+    vsync: this,
+    duration: NeoSwitchMetrics.spinnerPeriod,
+  );
+
   bool _focused = false;
   bool _pressed = false;
   bool _dragging = false;
 
+  /// The value this switch asked its parent for and has not yet seen
+  /// answered, or null.
+  bool? _requested;
+
   bool get _enabled => widget.onChanged != null;
+
+  /// Whether input is accepted right now.
+  bool get _interactive => _enabled && !widget.loading;
+
+  /// The side the thumb belongs on: the pending request while loading,
+  /// otherwise [NeoSwitch.value].
+  bool _shownFor(NeoSwitch switchWidget) => switchWidget.loading
+      ? _requested ?? switchWidget.value
+      : switchWidget.value;
+
+  bool get _shown => _shownFor(widget);
+
+  @override
+  void initState() {
+    super.initState();
+    _spinnerFade.addStatusListener((status) {
+      if (status == AnimationStatus.dismissed) _spin.stop();
+    });
+    if (widget.loading) _showSpinner(spin: true);
+  }
 
   @override
   void didUpdateWidget(covariant NeoSwitch oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.value != widget.value) _travelTo(widget.value);
-    if (!_enabled) {
+    final bool wasShown = _shownFor(oldWidget);
+    // A request is answered when the value arrives or the wait ends.
+    if (widget.value == _requested || (oldWidget.loading && !widget.loading)) {
+      _requested = null;
+    }
+    if (_shown != wasShown) _travelTo(_shown);
+    if (widget.loading != oldWidget.loading) {
+      widget.loading ? _showSpinner(spin: !_reduceMotion) : _hideSpinner();
+    }
+    if (!_interactive) {
       _setPressed(false);
       _setHovered(false);
       if (_dragging) {
         _dragging = false;
-        _travelTo(widget.value);
+        _travelTo(_shown);
       }
     }
   }
@@ -127,7 +184,25 @@ class _NeoSwitchState extends State<NeoSwitch> with TickerProviderStateMixin {
     _scale.dispose();
     _stretch.dispose();
     _hover.dispose();
+    _spinnerFade.dispose();
+    _spin.dispose();
     super.dispose();
+  }
+
+  void _showSpinner({required bool spin}) {
+    final Duration total = _spinnerFade.duration!;
+    final double delay =
+        NeoSwitchMetrics.spinnerDelay.inMicroseconds / total.inMicroseconds;
+    if (spin) _spin.repeat();
+    _spinnerFade.animateTo(1, curve: Interval(delay, 1));
+  }
+
+  void _hideSpinner() {
+    _spinnerFade.animateBack(
+      0,
+      duration: NeoSwitchMetrics.spinnerFade,
+      curve: Curves.easeOut,
+    );
   }
 
   NeoButtonThemeData get _theme => NeoButtonTheme.of(context);
@@ -165,7 +240,7 @@ class _NeoSwitchState extends State<NeoSwitch> with TickerProviderStateMixin {
 
   void _setPressed(bool value) {
     if (_pressed == value) return;
-    if (value && !_enabled) return;
+    if (value && !_interactive) return;
     _pressed = value;
     final theme = _theme;
     if (_reduceMotion) {
@@ -189,7 +264,7 @@ class _NeoSwitchState extends State<NeoSwitch> with TickerProviderStateMixin {
   }
 
   void _setHovered(bool value) {
-    if (value && !_enabled) return;
+    if (value && !_interactive) return;
     _hover.animateTo(
       value ? 1 : 0,
       duration: _theme.hoverDuration,
@@ -199,7 +274,7 @@ class _NeoSwitchState extends State<NeoSwitch> with TickerProviderStateMixin {
 
   void _request(bool value) {
     final ValueChanged<bool>? onChanged = widget.onChanged;
-    if (onChanged == null) return;
+    if (onChanged == null || widget.loading) return;
     if (value == widget.value) {
       _travelTo(widget.value);
       return;
@@ -207,13 +282,25 @@ class _NeoSwitchState extends State<NeoSwitch> with TickerProviderStateMixin {
     if (widget.enableHapticFeedback ?? _theme.enableHapticFeedback) {
       unawaited(HapticFeedback.lightImpact());
     }
+    _requested = value;
     onChanged(value);
+    // A parent that neither changes the value nor starts loading by the next
+    // frame has turned the request down; forget it so that a later, unrelated
+    // wait does not move the thumb.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !widget.loading && _requested == value) {
+        _requested = null;
+        _travelTo(_shown);
+      }
+    });
   }
 
-  void _handleTap() => _request(!widget.value);
+  void _handleTap() {
+    if (_interactive) _request(!widget.value);
+  }
 
   void _handleDragStart(DragStartDetails details) {
-    if (!_enabled) return;
+    if (!_interactive) return;
     _dragging = true;
     _position.stop();
   }
@@ -241,9 +328,9 @@ class _NeoSwitchState extends State<NeoSwitch> with TickerProviderStateMixin {
         ? velocity > 0
         : _position.value >= 0.5;
     _request(on);
-    // A parent that keeps the old value leaves the thumb where the drag left
-    // it; send it home. A parent that accepts the change animates it through
-    // didUpdateWidget, which this call would only duplicate.
+    // A drag that ends on the current side sends the thumb home. A request
+    // moves it through didUpdateWidget once the parent answers, or home again
+    // if the parent turns it down.
     if (on == widget.value || !_enabled) _travelTo(widget.value);
   }
 
@@ -287,9 +374,15 @@ class _NeoSwitchState extends State<NeoSwitch> with TickerProviderStateMixin {
       ),
     );
     final focusColor = spec.focusColor.resolve(brightness);
+    final spinnerColor = palette.mutedForeground.resolve(brightness);
 
     Widget surface = AnimatedBuilder(
-      animation: Listenable.merge(<Listenable>[_position, _stretch, _hover]),
+      animation: Listenable.merge(<Listenable>[
+        _position,
+        _stretch,
+        _hover,
+        _spinnerFade,
+      ]),
       builder: (BuildContext context, _) {
         final double hover = _hover.value;
         final double onness = _position.value.clamp(0.0, 1.0);
@@ -336,7 +429,7 @@ class _NeoSwitchState extends State<NeoSwitch> with TickerProviderStateMixin {
                     ),
                   ),
                 ),
-              _thumb(spec, theme, thumbStyle),
+              _thumb(spec, theme, thumbStyle, spinnerColor),
             ],
           ),
         );
@@ -347,7 +440,9 @@ class _NeoSwitchState extends State<NeoSwitch> with TickerProviderStateMixin {
       scale: _scale.drive(Tween<double>(begin: 1, end: theme.pressedScale)),
       child: AnimatedOpacity(
         duration: const Duration(milliseconds: 120),
-        opacity: _enabled ? 1 : theme.disabledOpacity,
+        // A loading switch keeps full strength even when its host also
+        // disables input for the duration, so loading never reads as off.
+        opacity: _enabled || widget.loading ? 1 : theme.disabledOpacity,
         child: surface,
       ),
     );
@@ -357,13 +452,13 @@ class _NeoSwitchState extends State<NeoSwitch> with TickerProviderStateMixin {
       label: widget.semanticsLabel,
       toggled: widget.value,
       enabled: _enabled,
-      onTap: _enabled ? _handleTap : null,
+      onTap: _interactive ? _handleTap : null,
       child: ExcludeSemantics(
         child: FocusableActionDetector(
           enabled: _enabled,
           focusNode: widget.focusNode,
           autofocus: widget.autofocus,
-          mouseCursor: _enabled
+          mouseCursor: _interactive
               ? SystemMouseCursors.click
               : SystemMouseCursors.basic,
           onShowFocusHighlight: (value) => setState(() => _focused = value),
@@ -382,11 +477,11 @@ class _NeoSwitchState extends State<NeoSwitch> with TickerProviderStateMixin {
             onPointerCancel: (_) => _setPressed(false),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: _enabled ? _handleTap : null,
-              onHorizontalDragStart: _enabled ? _handleDragStart : null,
-              onHorizontalDragUpdate: _enabled ? _handleDragUpdate : null,
-              onHorizontalDragEnd: _enabled ? _handleDragEnd : null,
-              onHorizontalDragCancel: _enabled ? _handleDragCancel : null,
+              onTap: _interactive ? _handleTap : null,
+              onHorizontalDragStart: _interactive ? _handleDragStart : null,
+              onHorizontalDragUpdate: _interactive ? _handleDragUpdate : null,
+              onHorizontalDragEnd: _interactive ? _handleDragEnd : null,
+              onHorizontalDragCancel: _interactive ? _handleDragCancel : null,
               child: surface,
             ),
           ),
@@ -405,6 +500,7 @@ class _NeoSwitchState extends State<NeoSwitch> with TickerProviderStateMixin {
     NeoSwitchSpec spec,
     NeoButtonThemeData theme,
     NeoButtonVisualStyle style,
+    Color spinnerColor,
   ) {
     final double size = spec.thumbSize;
     final double inset = spec.thumbInset;
@@ -423,7 +519,7 @@ class _NeoSwitchState extends State<NeoSwitch> with TickerProviderStateMixin {
     final double width = size + stretch - squash;
     final double height = size + squash * 0.35;
     // A pressed thumb reaches toward where a tap would send it.
-    double left = inset + position * travel - (widget.value ? stretch : 0);
+    double left = inset + position * travel - (_shown ? stretch : 0);
     if (raw > 1) left = spec.trackWidth - inset - width;
     if (raw < 0) left = inset;
     left = left.clamp(inset, spec.trackWidth - inset - width);
@@ -437,8 +533,74 @@ class _NeoSwitchState extends State<NeoSwitch> with TickerProviderStateMixin {
         key: const ValueKey<String>('neo-switch-thumb'),
         style: style,
         borderRadius: size * theme.radiusRatio,
-        child: const SizedBox.expand(),
+        child: _spinnerFade.value == 0
+            ? const SizedBox.expand()
+            : Center(
+                child: Opacity(
+                  key: const ValueKey<String>('neo-switch-spinner'),
+                  opacity: _spinnerFade.value,
+                  child: SizedBox.square(
+                    dimension: size * NeoSwitchMetrics.spinnerSizeRatio,
+                    child: CustomPaint(
+                      painter: _reduceMotion
+                          ? _StillSpinnerPainter(color: spinnerColor)
+                          : _SpinnerPainter(turns: _spin, color: spinnerColor),
+                    ),
+                  ),
+                ),
+              ),
       ),
     );
   }
+}
+
+/// A three-quarter ring turning once per [turns] cycle.
+class _SpinnerPainter extends CustomPainter {
+  _SpinnerPainter({required this.turns, required this.color})
+    : super(repaint: turns);
+
+  final Animation<double> turns;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double stroke = size.shortestSide * 0.16;
+    final Rect rect = (Offset.zero & size).deflate(stroke / 2);
+    canvas.drawArc(
+      rect,
+      turns.value * 2 * math.pi - math.pi / 2,
+      1.5 * math.pi,
+      false,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SpinnerPainter oldDelegate) =>
+      oldDelegate.turns != turns || oldDelegate.color != color;
+}
+
+/// Three still dots, the spinner under reduced motion.
+class _StillSpinnerPainter extends CustomPainter {
+  const _StillSpinnerPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double r = size.shortestSide * 0.1;
+    final Paint paint = Paint()..color = color;
+    final double y = size.height / 2;
+    for (final double x in <double>[0.2, 0.5, 0.8]) {
+      canvas.drawCircle(Offset(size.width * x, y), r, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_StillSpinnerPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

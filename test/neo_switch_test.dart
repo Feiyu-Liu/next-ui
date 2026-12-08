@@ -42,6 +42,57 @@ class _HostState extends State<_Host> {
   );
 }
 
+/// A parent that starts a slow change on each request and lets the test
+/// finish it, like an activation toggle waiting on the Workspace.
+class _SlowHost extends StatefulWidget {
+  const _SlowHost({super.key, this.requests});
+  final List<bool>? requests;
+
+  @override
+  State<_SlowHost> createState() => _SlowHostState();
+}
+
+class _SlowHostState extends State<_SlowHost> {
+  bool value = false;
+  bool loading = false;
+  bool? _pending;
+
+  void finish({required bool succeeded}) => setState(() {
+    if (succeeded) value = _pending!;
+    loading = false;
+    _pending = null;
+  });
+
+  void startElsewhere() => setState(() => loading = true);
+
+  @override
+  Widget build(BuildContext context) => NeoSwitch(
+    value: value,
+    loading: loading,
+    semanticsLabel: 'Activate',
+    onChanged: (requested) {
+      widget.requests?.add(requested);
+      setState(() {
+        loading = true;
+        _pending = requested;
+      });
+    },
+  );
+}
+
+final _spinner = find.byKey(const ValueKey<String>('neo-switch-spinner'));
+
+/// Pumps frame by frame for [total], for a switch whose spinner keeps
+/// pumpAndSettle from ever settling.
+Future<void> _run(WidgetTester tester, [int ms = 800]) async {
+  for (var t = 0; t < ms; t += 16) {
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+}
+
+double _spinnerOpacity(WidgetTester tester) =>
+    _spinner.evaluate().isEmpty ? 0 : tester.widget<Opacity>(_spinner).opacity;
+
 /// The thumb's layout box inside the track, before the press scale.
 Rect _thumbRect(WidgetTester tester) {
   final box = tester.widget<Positioned>(
@@ -268,6 +319,159 @@ void main() {
     );
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     expect(requests, <bool>[true]);
+  });
+
+  group('loading', () {
+    final host = GlobalKey<_SlowHostState>();
+    final on = _spec.thumbInset + _spec.travel;
+
+    testWidgets('the thumb travels to the request and the spinner waits', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_app(_SlowHost(key: host)));
+      await tester.tap(_track);
+      await tester.pump();
+      expect(host.currentState!.loading, isTrue);
+      expect(host.currentState!.value, isFalse);
+
+      // The thumb leaves at once, on the usual spring.
+      final frames = await _sample(tester, const Duration(milliseconds: 120));
+      expect(frames.last.left, greaterThan(_spec.thumbInset + 4));
+      // A quick change would be over by now: no spinner yet.
+      expect(_spinnerOpacity(tester), 0);
+
+      await _run(tester);
+      expect(_thumbRect(tester).left, closeTo(on, 0.01));
+      expect(_spinnerOpacity(tester), 1);
+      // Loading is not disabled: the switch keeps its full opacity.
+      final opacity = tester.widget<AnimatedOpacity>(
+        find.ancestor(of: _track, matching: find.byType(AnimatedOpacity)),
+      );
+      expect(opacity.opacity, 1);
+    });
+
+    testWidgets('success leaves the thumb in place and hides the spinner', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_app(_SlowHost(key: host)));
+      await tester.tap(_track);
+      await _run(tester);
+
+      host.currentState!.finish(succeeded: true);
+      final frames = await _sample(tester, const Duration(milliseconds: 200));
+      for (final rect in frames) {
+        expect(rect.left, closeTo(on, 0.01));
+      }
+      expect(_spinner, findsNothing);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('failure springs the thumb back', (tester) async {
+      await tester.pumpWidget(_app(_SlowHost(key: host)));
+      await tester.tap(_track);
+      await _run(tester);
+
+      host.currentState!.finish(succeeded: false);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(_thumbRect(tester).left, lessThan(on - 1));
+      await tester.pumpAndSettle();
+      expect(_thumbRect(tester).left, closeTo(_spec.thumbInset, 0.01));
+      expect(_spinner, findsNothing);
+    });
+
+    testWidgets('input is ignored while loading', (tester) async {
+      final requests = <bool>[];
+      await tester.pumpWidget(_app(_SlowHost(key: host, requests: requests)));
+      await tester.tap(_track);
+      await _run(tester);
+      await tester.tap(_track);
+      await _slowDrag(tester, -14);
+      await _run(tester);
+      expect(requests, <bool>[true]);
+      expect(_thumbRect(tester).left, closeTo(on, 0.01));
+      host.currentState!.finish(succeeded: true);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('loading started elsewhere keeps the thumb still', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_app(_SlowHost(key: host)));
+      host.currentState!.startElsewhere();
+      await tester.pump();
+      final frames = await _sample(tester, const Duration(milliseconds: 400));
+      for (final rect in frames) {
+        expect(rect.left, closeTo(_spec.thumbInset, 0.01));
+      }
+      expect(_spinnerOpacity(tester), 1);
+      host.currentState!.finish(succeeded: false);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a turned-down request is forgotten', (tester) async {
+      var loading = false;
+      late StateSetter rebuild;
+      await tester.pumpWidget(
+        _app(
+          StatefulBuilder(
+            builder: (context, setState) {
+              rebuild = setState;
+              return NeoSwitch(
+                value: false,
+                loading: loading,
+                onChanged: (_) {},
+              );
+            },
+          ),
+        ),
+      );
+      await tester.tap(_track);
+      await tester.pumpAndSettle();
+      rebuild(() => loading = true);
+      await tester.pump();
+      final frames = await _sample(tester, const Duration(milliseconds: 300));
+      for (final rect in frames) {
+        expect(rect.left, closeTo(_spec.thumbInset, 0.01));
+      }
+      rebuild(() => loading = false);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a turned-down drag goes home', (tester) async {
+      await tester.pumpWidget(_app(NeoSwitch(value: false, onChanged: (_) {})));
+      await _slowDrag(tester, 14);
+      await tester.pumpAndSettle();
+      expect(_thumbRect(tester).left, closeTo(_spec.thumbInset, 0.01));
+    });
+
+    testWidgets('a loading switch does not dim when its host disables it', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(const NeoSwitch(value: true, loading: true, onChanged: null)),
+      );
+      await _run(tester);
+      final opacity = tester.widget<AnimatedOpacity>(
+        find.ancestor(of: _track, matching: find.byType(AnimatedOpacity)),
+      );
+      expect(opacity.opacity, 1);
+      expect(_spinnerOpacity(tester), 1);
+    });
+
+    testWidgets('reduced motion shows a still spinner', (tester) async {
+      await tester.pumpWidget(
+        _app(_SlowHost(key: host), disableAnimations: true),
+      );
+      await tester.tap(_track);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(_spinnerOpacity(tester), 1);
+      // Nothing keeps ticking, so the frame settles while still loading.
+      await tester.pumpAndSettle();
+      expect(host.currentState!.loading, isTrue);
+      expect(_thumbRect(tester).left, closeTo(on, 0.01));
+    });
   });
 
   test('the default dark off track stands apart from the thumb', () {
